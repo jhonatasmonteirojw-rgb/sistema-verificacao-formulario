@@ -1,0 +1,402 @@
+<!doctype html>
+
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sistema de Verificação de Consistência de Dados</title>
+  <style>
+    :root{--red:#e03b3b;--green:#2d9f6a;--muted:#6b7280;--bg:#f8fafc}
+    body{font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:var(--bg); color:#0f172a; padding:28px}
+    .card{background:white;border-radius:12px;padding:20px;box-shadow:0 6px 18px rgba(12,15,20,.06);max-width:900px;margin:0 auto}
+    h1{margin:0 0 12px;font-size:20px}form .row{display:flex;gap:12px;margin-bottom:12px}
+label{display:block;font-size:13px;margin-bottom:6px}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid #e6e9ee;border-radius:8px;outline:none;font-size:14px}
+input:focus,select:focus,textarea:focus{box-shadow:0 0 0 4px rgba(45,159,106,.06);border-color:#91c9a4}
+
+.help{font-size:12px;color:var(--muted);margin-top:6px}
+.error{border-color:var(--red) !important;box-shadow:0 0 0 4px rgba(224,59,59,.06)}
+.msg{font-size:13px;margin-top:6px}
+.msg.error-text{color:var(--red)}
+.msg.ok-text{color:var(--green)}
+
+.btn{display:inline-block;background:#0f172a;color:white;padding:10px 14px;border-radius:8px;border:none;cursor:pointer}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
+/* inline tooltip */
+.tooltip{background:var(--red);color:#fff;padding:8px 10px;border-radius:8px;font-size:13px;position:absolute;transform:translateY(-6px);box-shadow:0 6px 18px rgba(12,15,20,.12)}
+
+/* validation summary */
+.summary{border-left:4px solid transparent;padding:10px 12px;border-radius:6px;margin-bottom:12px}
+.summary.error{border-left-color:var(--red);background:#fff5f5}
+.summary.ok{border-left-color:var(--green);background:#f7fff6}
+.field-with-tooltip{position:relative}
+
+/* small responsive */
+@media (max-width:640px){.row{flex-direction:column}}
+
+  </style>
+</head>
+<body>
+  <div class="card" id="app">
+    <h1>Sistema de verificação de consistência de dados (JS avançado + DOM)</h1>
+    <p class="help">Validação em tempo real, mensagens inline, resumo dinâmico, validações cruzadas e exemplos de validações assíncronas.</p><div id="validationSummary" class="summary" aria-live="polite"></div>
+
+<form id="userForm" novalidate>
+  <div class="row">
+    <div style="flex:1">
+      <label for="fullName">Nome completo</label>
+      <div class="field-with-tooltip">
+        <input id="fullName" name="fullName" type="text" placeholder="João Silva" autocomplete="name" />
+        <div class="msg" data-for="fullName"></div>
+      </div>
+    </div>
+    <div style="width:220px">
+      <label for="birthdate">Data de nascimento</label>
+      <input id="birthdate" name="birthdate" type="date" />
+      <div class="msg" data-for="birthdate"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div style="flex:1">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" placeholder="nome@exemplo.com" autocomplete="email" />
+      <div class="msg" data-for="email"></div>
+    </div>
+    <div style="width:220px">
+      <label for="phone">Telefone</label>
+      <input id="phone" name="phone" type="tel" placeholder="(11) 91234-5678" />
+      <div class="msg" data-for="phone"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div style="flex:1">
+      <label for="cpf">CPF (exemplo de validação nacional)</label>
+      <input id="cpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" />
+      <div class="msg" data-for="cpf"></div>
+    </div>
+    <div style="width:220px">
+      <label for="role">Função</label>
+      <select id="role" name="role">
+        <option value="">Selecione...</option>
+        <option value="user">Usuário</option>
+        <option value="admin">Admin</option>
+      </select>
+      <div class="msg" data-for="role"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div style="flex:1">
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" />
+      <div class="msg" data-for="password"></div>
+    </div>
+    <div style="width:220px">
+      <label for="confirm">Confirmar senha</label>
+      <input id="confirm" name="confirm" type="password" autocomplete="new-password" />
+      <div class="msg" data-for="confirm"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div style="flex:1">
+      <label for="bio">Biografia</label>
+      <textarea id="bio" name="bio" rows="3" maxlength="500" placeholder="Fale rapidamente sobre você (máx 500 chars)"></textarea>
+      <div class="msg" data-for="bio"></div>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:12px;align-items:center">
+    <button type="submit" class="btn" id="submitBtn">Enviar</button>
+    <div id="formStatus" class="msg"></div>
+  </div>
+</form>
+
+<hr style="margin:18px 0" />
+<h3>Console de debug (apenas para demonstração)</h3>
+<pre id="debug" style="background:#0f172a;color:#fff;padding:12px;border-radius:8px;max-height:160px;overflow:auto"></pre>
+
+  </div>  <script>
+  /*
+    Implementação: FormValidator
+    - Definimos regras (sincronas e assíncronas)
+    - Validação em tempo real com debounce
+    - Mensagens inline e resumo dinâmico
+    - Validações cruzadas (senha + confirmar)
+    - Exemplo de validação nacional (CPF) e máscara simples
+  */
+
+  class FormValidator {
+    constructor(form, options = {}){
+      this.form = form;
+      this.fields = new Map();
+      this.debounceTime = options.debounceTime ?? 400;
+      this.summaryEl = options.summaryEl || null;
+      this.debug = options.debugEl || null;
+      this.submitBtn = options.submitBtn || null;
+      this._initListeners();
+    }
+
+    registerField(name, {el, validators = []}){
+      this.fields.set(name, {el, validators, lastResult: null, timer: null});
+    }
+
+    _log(...args){ if(this.debug) this.debug.textContent = (this.debug.textContent + '\n' + args.join(' ')).slice(-10000); }
+
+    _initListeners(){
+      // listen inputs inside form (delegation)
+      this.form.addEventListener('input', e => {
+        const el = e.target.closest('input,textarea,select');
+        if(!el) return;
+        const name = el.name || el.id;
+        if(!this.fields.has(name)) return;
+        this._debouncedValidateField(name);
+      });
+
+      // blur validations: validate immediately
+      this.form.addEventListener('blur', e => {
+        const el = e.target.closest('input,textarea,select');
+        if(!el) return;
+        const name = el.name || el.id;
+        if(!this.fields.has(name)) return;
+        this.validateField(name);
+      }, true);
+
+      // submit
+      this.form.addEventListener('submit', async e => {
+        e.preventDefault();
+        if(this.submitBtn) this.submitBtn.disabled = true;
+        const ok = await this.validateAll();
+        if(ok){
+          this._onValidSubmit();
+        } else {
+          this._onInvalidSubmit();
+        }
+        if(this.submitBtn) this.submitBtn.disabled = false;
+      });
+    }
+
+    _debouncedValidateField(name){
+      const f = this.fields.get(name);
+      if(!f) return;
+      clearTimeout(f.timer);
+      f.timer = setTimeout(()=> this.validateField(name), this.debounceTime);
+    }
+
+    async validateField(name){
+      const f = this.fields.get(name);
+      if(!f) return true;
+      const el = f.el;
+      const value = (el.value ?? '').trim();
+      this._log('Validando', name, ':', value);
+
+      for(const v of f.validators){
+        try{
+          const res = v.check(value, this._collectValues());
+          if(res instanceof Promise){
+            this._setFieldPending(el);
+            const ok = await res;
+            this._clearFieldPending(el);
+            if(ok !== true){ this._setFieldError(el, ok || v.message); f.lastResult = {ok:false,msg:ok||v.message}; return false; }
+          } else {
+            if(res !== true){ this._setFieldError(el, res || v.message); f.lastResult = {ok:false,msg:res||v.message}; return false; }
+          }
+        } catch(err){
+          console.error(err);
+          this._setFieldError(el, 'Erro ao validar');
+          f.lastResult = {ok:false,msg:'Erro ao validar'};
+          return false;
+        }
+      }
+
+      this._setFieldOK(el);
+      f.lastResult = {ok:true,msg:''};
+      this._renderSummary();
+      return true;
+    }
+
+    async validateAll(){
+      const results = [];
+      for(const name of this.fields.keys()){
+        const r = await this.validateField(name);
+        results.push(r);
+      }
+      this._renderSummary();
+      return results.every(Boolean);
+    }
+
+    _collectValues(){
+      const out = {};
+      for(const [name,f] of this.fields.entries()){
+        out[name] = (f.el.value ?? '').trim();
+      }
+      return out;
+    }
+
+    _setFieldError(el, message){
+      el.classList.add('error');
+      const msg = this._getMsgEl(el);
+      msg.textContent = message;
+      msg.classList.remove('ok-text'); msg.classList.add('error-text');
+      this._renderSummary();
+    }
+    _setFieldOK(el){
+      el.classList.remove('error');
+      const msg = this._getMsgEl(el);
+      msg.textContent = '';
+      msg.classList.remove('error-text'); msg.classList.add('ok-text');
+      // optionally show small confirmation
+      //msg.textContent = 'OK';
+      this._renderSummary();
+    }
+    _setFieldPending(el){
+      const msg = this._getMsgEl(el);
+      msg.textContent = 'Verificando...';
+      msg.classList.remove('error-text');
+    }
+    _clearFieldPending(el){
+      const msg = this._getMsgEl(el);
+      if(msg.textContent === 'Verificando...') msg.textContent = '';
+    }
+
+    _getMsgEl(el){
+      // procura .msg[data-for=name]
+      const name = el.name || el.id;
+      return this.form.querySelector(`.msg[data-for="${name}"]`) || (()=>{ const tmp=document.createElement('div'); el.after(tmp); return tmp; })();
+    }
+
+    _renderSummary(){
+      if(!this.summaryEl) return;
+      const errors = [];
+      for(const [name,f] of this.fields.entries()){
+        if(f.lastResult && f.lastResult.ok===false){
+          const label = this._getLabelText(f.el) || name;
+          errors.push({name,label,msg:f.lastResult.msg});
+        }
+      }
+      if(errors.length===0){
+        this.summaryEl.className = 'summary ok';
+        this.summaryEl.textContent = 'Todos os campos parecem corretos.';
+        return;
+      }
+      this.summaryEl.className = 'summary error';
+      this.summaryEl.innerHTML = `<strong>${errors.length} problema(s) encontrado(s):</strong><ul style="margin:6px 0;padding-left:18px">${errors.map(e=>`<li><strong>${escapeHtml(e.label)}</strong>: ${escapeHtml(e.msg)}</li>`).join('')}</ul>`;
+    }
+
+    _getLabelText(el){
+      const id = el.id;
+      const lab = this.form.querySelector(`label[for="${id}"]`);
+      return lab ? lab.textContent.trim() : null;
+    }
+
+    _onValidSubmit(){
+      // substitua isso por envio real
+      this._log('Formulário válido — enviando...');
+      const status = this.form.querySelector('#formStatus');
+      if(status) status.textContent = 'Pronto para enviar! (simulação)';
+      alert('Formulário válido — (aqui você faria o envio).');
+    }
+    _onInvalidSubmit(){
+      this._log('Formulário inválido — revisão necessária');
+      const status = this.form.querySelector('#formStatus');
+      if(status) status.textContent = 'Corrija os campos inválidos antes de enviar.';
+      // foca no primeiro erro
+      for(const [name,f] of this.fields.entries()){
+        if(f.lastResult && f.lastResult.ok===false){ f.el.focus(); break; }
+      }
+    }
+  }
+
+  // ===================== helpers e validadores =====================
+  const escapeHtml = s => (s+'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+
+  const Validators = {
+    required: { message: 'Campo obrigatório', check: (v)=> v ? true : false },
+    minLength: len => ({ message:`Mínimo ${len} caracteres`, check: v=> v.length >= len ? true : false }),
+    email: { message: 'Email inválido', check: v => /^[\w-.+]+@[\w-]+\.[a-z]{2,}$/i.test(v) ? true : false },
+    phoneBR: { message: 'Telefone inválido', check: v => /^?\d{2,3}?\s?\d{4,5}-?\d{4}$/.test(v) ? true : false },
+    maxLength: len => ({ message:`Máximo ${len} caracteres`, check: v=> v.length <= len ? true : false }),
+
+    // CPF: algoritmo de validação (simplificado, mas funcional)
+    cpf: { message: 'CPF inválido', check: v => {
+      const clean = (v||'').replace(/\D/g,'');
+      if(!clean || clean.length !== 11) return false;
+      if(/^(\d)\1+$/.test(clean)) return false; // todos iguais
+      const calc = (t)=>{
+        let sum=0; for(let i=0;i<t;i++) sum += parseInt(clean[i]) * (t+1-i);
+        const rev = 11 - (sum % 11); return rev >= 10 ? 0 : rev;
+      }
+      return calc(9) === parseInt(clean[9]) && calc(10) === parseInt(clean[10]);
+    }},
+
+    // senha forte
+    strongPassword: { message: 'Senha deve ter 8+ chars, ao menos 1 letra e 1 número', check: v => /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(v) ? true : false },
+
+    // validação cruzada: confirm password
+    matchesField: fieldName => ({ message: 'Não confere', check: (v, all) => v === (all[fieldName]||'') }),
+
+    // exemplo de validação assíncrona (checar se email já existe) - aqui simulada com timeout
+    asyncUniqueEmail: { message: 'Email já cadastrado', check: v => new Promise(resolve => {
+      // simula chamada ao servidor
+      setTimeout(()=>{
+        const taken = ['teste@exemplo.com','admin@dominio.com'];
+        resolve(taken.includes(v.toLowerCase()) ? 'Este email já está em uso' : true);
+      }, 700);
+    })}
+  };
+
+  // mascara simples para CPF e telefone (aplicada no evento input)
+  function applyMasks(){
+    const cpf = document.getElementById('cpf');
+    cpf.addEventListener('input', e => {
+      let v = cpf.value.replace(/\D/g,'').slice(0,11);
+      v = v.replace(/(\d{3})(\d)/,'$1.$2');
+      v = v.replace(/(\d{3})(\d)/,'$1.$2');
+      v = v.replace(/(\d{3})(\d{1,2})$/,'$1-$2');
+      cpf.value = v;
+    });
+
+    const phone = document.getElementById('phone');
+    phone.addEventListener('input', e => {
+      let v = phone.value.replace(/\D/g,'').slice(0,11);
+      if(v.length > 10) v = v.replace(/(\d{2})(\d{5})(\d{4})/,'($1) $2-$3');
+      else v = v.replace(/(\d{2})(\d{4})(\d{0,4})/,'($1) $2-$3');
+      phone.value = v;
+    });
+  }
+
+  // inicialização
+  (function init(){
+    const form = document.getElementById('userForm');
+    const validator = new FormValidator(form, {
+      debounceTime: 350,
+      summaryEl: document.getElementById('validationSummary'),
+      debugEl: document.getElementById('debug'),
+      submitBtn: document.getElementById('submitBtn')
+    });
+
+    // registra campos com validadores
+    validator.registerField('fullName', { el: document.getElementById('fullName'), validators: [Validators.required, Validators.minLength(3)] });
+    validator.registerField('birthdate', { el: document.getElementById('birthdate'), validators: [Validators.required, { message:'Você deve ser maior de 13 anos', check: v => {
+      if(!v) return false; const d=new Date(v); const ageDiff = (Date.now() - d.getTime())/(1000*3600*24*365.25); return ageDiff >= 13; } }] });
+
+    validator.registerField('email', { el: document.getElementById('email'), validators: [Validators.required, Validators.email, Validators.asyncUniqueEmail] });
+    validator.registerField('phone', { el: document.getElementById('phone'), validators: [Validators.phoneBR] });
+    validator.registerField('cpf', { el: document.getElementById('cpf'), validators: [Validators.required, Validators.cpf] });
+    validator.registerField('role', { el: document.getElementById('role'), validators: [Validators.required] });
+    validator.registerField('password', { el: document.getElementById('password'), validators: [Validators.required, Validators.strongPassword] });
+    validator.registerField('confirm', { el: document.getElementById('confirm'), validators: [Validators.required, Validators.matchesField('password')] });
+    validator.registerField('bio', { el: document.getElementById('bio'), validators: [Validators.maxLength(500)] });
+
+    // máscara
+    applyMasks();
+
+    // validação inicial leve quando a página carrega (por exemplo para campos com valor preenchido)
+    setTimeout(()=> validator.validateAll(), 200);
+  })();
+
+  </script></body>
+</html>
