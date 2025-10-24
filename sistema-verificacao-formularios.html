@@ -1,402 +1,510 @@
 <!doctype html>
-
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Sistema de Verificação de Consistência de Dados</title>
+  <title>Validação Avançada de Formulário</title>
   <style>
-    :root{--red:#e03b3b;--green:#2d9f6a;--muted:#6b7280;--bg:#f8fafc}
-    body{font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:var(--bg); color:#0f172a; padding:28px}
-    .card{background:white;border-radius:12px;padding:20px;box-shadow:0 6px 18px rgba(12,15,20,.06);max-width:900px;margin:0 auto}
-    h1{margin:0 0 12px;font-size:20px}form .row{display:flex;gap:12px;margin-bottom:12px}
-label{display:block;font-size:13px;margin-bottom:6px}
-input,select,textarea{width:100%;padding:10px 12px;border:1px solid #e6e9ee;border-radius:8px;outline:none;font-size:14px}
-input:focus,select:focus,textarea:focus{box-shadow:0 0 0 4px rgba(45,159,106,.06);border-color:#91c9a4}
-
-.help{font-size:12px;color:var(--muted);margin-top:6px}
-.error{border-color:var(--red) !important;box-shadow:0 0 0 4px rgba(224,59,59,.06)}
-.msg{font-size:13px;margin-top:6px}
-.msg.error-text{color:var(--red)}
-.msg.ok-text{color:var(--green)}
-
-.btn{display:inline-block;background:#0f172a;color:white;padding:10px 14px;border-radius:8px;border:none;cursor:pointer}
-.btn[disabled]{opacity:.5;cursor:not-allowed}
-
-/* inline tooltip */
-.tooltip{background:var(--red);color:#fff;padding:8px 10px;border-radius:8px;font-size:13px;position:absolute;transform:translateY(-6px);box-shadow:0 6px 18px rgba(12,15,20,.12)}
-
-/* validation summary */
-.summary{border-left:4px solid transparent;padding:10px 12px;border-radius:6px;margin-bottom:12px}
-.summary.error{border-left-color:var(--red);background:#fff5f5}
-.summary.ok{border-left-color:var(--green);background:#f7fff6}
-.field-with-tooltip{position:relative}
-
-/* small responsive */
-@media (max-width:640px){.row{flex-direction:column}}
-
+    :root{
+      --err:#c92a2a;
+      --ok:#2a9c6f;
+      --muted:#6b7280;
+      --bg:#f8fafc;
+      --card:#ffffff;
+    }
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;padding:24px;background:var(--bg);color:#0f172a;}
+    .card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.06);max-width:820px;margin:0 auto;}
+    form .row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+    label{display:block;font-weight:600;margin-bottom:6px;}
+    input,select,textarea{width:100%;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;}
+    input:focus{outline:none;box-shadow:0 0 0 4px rgba(59,130,246,0.08);border-color:#3b82f6;}
+    .help{font-size:13px;color:var(--muted);margin-top:6px;}
+    .error{border-color:var(--err) !important;}
+    .success{border-color:var(--ok) !important;}
+    .msg{font-size:13px;margin-top:6px;}
+    .msg.error{color:var(--err);}
+    .msg.success{color:var(--ok);}
+    .inline-error{display:block;font-size:13px;color:var(--err);margin-top:6px;}
+    .error-summary{background:#fee2e2;border:1px solid #fecaca;padding:10px;border-radius:8px;margin-bottom:12px;color:#7f1d1d;}
+    .hidden{display:none;}
+    .btn{background:#111827;color:white;padding:10px 14px;border-radius:8px;border:none;cursor:pointer;}
+    .btn:disabled{opacity:0.6;cursor:not-allowed;}
+    .small{font-size:13px;color:var(--muted);}
+    .field-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;}
+    .aria-live{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;}
   </style>
 </head>
 <body>
-  <div class="card" id="app">
-    <h1>Sistema de verificação de consistência de dados (JS avançado + DOM)</h1>
-    <p class="help">Validação em tempo real, mensagens inline, resumo dinâmico, validações cruzadas e exemplos de validações assíncronas.</p><div id="validationSummary" class="summary" aria-live="polite"></div>
+  <div class="card" role="application" aria-labelledby="formTitle">
+    <h1 id="formTitle">Cadastro de Usuário — Validação Avançada</h1>
 
-<form id="userForm" novalidate>
-  <div class="row">
-    <div style="flex:1">
-      <label for="fullName">Nome completo</label>
-      <div class="field-with-tooltip">
-        <input id="fullName" name="fullName" type="text" placeholder="João Silva" autocomplete="name" />
-        <div class="msg" data-for="fullName"></div>
+    <!-- resumo de erros -->
+    <div id="errorSummary" class="error-summary hidden" tabindex="-1" aria-live="assertive"></div>
+
+    <form id="signupForm" novalidate>
+      <div class="row">
+        <div>
+          <label for="fullName">Nome completo</label>
+          <input id="fullName" name="fullName" type="text" autocomplete="name" />
+          <span class="inline-error hidden" data-for="fullName"></span>
+        </div>
+
+        <div>
+          <label for="username">Nome de usuário</label>
+          <input id="username" name="username" type="text" autocomplete="username" />
+          <div class="field-meta">
+            <span id="usernameStatus" class="small"></span>
+            <span class="small">mínimo 4 caracteres</span>
+          </div>
+          <span class="inline-error hidden" data-for="username"></span>
+        </div>
       </div>
-    </div>
-    <div style="width:220px">
-      <label for="birthdate">Data de nascimento</label>
-      <input id="birthdate" name="birthdate" type="date" />
-      <div class="msg" data-for="birthdate"></div>
-    </div>
+
+      <div class="row">
+        <div>
+          <label for="email">E-mail</label>
+          <input id="email" name="email" type="email" autocomplete="email" />
+          <span class="inline-error hidden" data-for="email"></span>
+        </div>
+
+        <div>
+          <label for="phone">Telefone (opcional)</label>
+          <input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="+55 (DDD) 9xxxx-xxxx" />
+          <span class="inline-error hidden" data-for="phone"></span>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="password">Senha</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" />
+          <div class="field-meta">
+            <span id="pwdStrength" class="small"></span>
+            <span class="small">mínimo 8 caracteres</span>
+          </div>
+          <span class="inline-error hidden" data-for="password"></span>
+        </div>
+
+        <div>
+          <label for="confirmPassword">Confirme a senha</label>
+          <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" />
+          <span class="inline-error hidden" data-for="confirmPassword"></span>
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label for="dob">Data de nascimento</label>
+        <input id="dob" name="dob" type="date" />
+        <span class="inline-error hidden" data-for="dob"></span>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label>
+          <input id="subscribe" name="subscribe" type="checkbox" /> Quero receber newsletter (se selecionar, e-mail obrigatório)
+        </label>
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="submitBtn" class="btn" type="submit">Criar conta</button>
+        <div id="formStatus" class="small" aria-live="polite"></div>
+      </div>
+      <div class="aria-live" id="ariaLive"></div>
+    </form>
   </div>
 
-  <div class="row">
-    <div style="flex:1">
-      <label for="email">Email</label>
-      <input id="email" name="email" type="email" placeholder="nome@exemplo.com" autocomplete="email" />
-      <div class="msg" data-for="email"></div>
-    </div>
-    <div style="width:220px">
-      <label for="phone">Telefone</label>
-      <input id="phone" name="phone" type="tel" placeholder="(11) 91234-5678" />
-      <div class="msg" data-for="phone"></div>
-    </div>
-  </div>
-
-  <div class="row">
-    <div style="flex:1">
-      <label for="cpf">CPF (exemplo de validação nacional)</label>
-      <input id="cpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" />
-      <div class="msg" data-for="cpf"></div>
-    </div>
-    <div style="width:220px">
-      <label for="role">Função</label>
-      <select id="role" name="role">
-        <option value="">Selecione...</option>
-        <option value="user">Usuário</option>
-        <option value="admin">Admin</option>
-      </select>
-      <div class="msg" data-for="role"></div>
-    </div>
-  </div>
-
-  <div class="row">
-    <div style="flex:1">
-      <label for="password">Senha</label>
-      <input id="password" name="password" type="password" autocomplete="new-password" />
-      <div class="msg" data-for="password"></div>
-    </div>
-    <div style="width:220px">
-      <label for="confirm">Confirmar senha</label>
-      <input id="confirm" name="confirm" type="password" autocomplete="new-password" />
-      <div class="msg" data-for="confirm"></div>
-    </div>
-  </div>
-
-  <div class="row">
-    <div style="flex:1">
-      <label for="bio">Biografia</label>
-      <textarea id="bio" name="bio" rows="3" maxlength="500" placeholder="Fale rapidamente sobre você (máx 500 chars)"></textarea>
-      <div class="msg" data-for="bio"></div>
-    </div>
-  </div>
-
-  <div style="display:flex;gap:12px;align-items:center">
-    <button type="submit" class="btn" id="submitBtn">Enviar</button>
-    <div id="formStatus" class="msg"></div>
-  </div>
-</form>
-
-<hr style="margin:18px 0" />
-<h3>Console de debug (apenas para demonstração)</h3>
-<pre id="debug" style="background:#0f172a;color:#fff;padding:12px;border-radius:8px;max-height:160px;overflow:auto"></pre>
-
-  </div>  <script>
+  <script>
   /*
-    Implementação: FormValidator
-    - Definimos regras (sincronas e assíncronas)
-    - Validação em tempo real com debounce
-    - Mensagens inline e resumo dinâmico
-    - Validações cruzadas (senha + confirmar)
-    - Exemplo de validação nacional (CPF) e máscara simples
+    Sistema de Validação Avançado (puro JS)
+    - Modular: validators map
+    - Validações síncronas e assíncronas
+    - Debounce para checagens durante digitação
+    - Mensagens inline + resumo
+    - Regras cruzadas via "crossValidators"
   */
 
-  class FormValidator {
-    constructor(form, options = {}){
-      this.form = form;
-      this.fields = new Map();
-      this.debounceTime = options.debounceTime ?? 400;
-      this.summaryEl = options.summaryEl || null;
-      this.debug = options.debugEl || null;
-      this.submitBtn = options.submitBtn || null;
-      this._initListeners();
+  (function(){
+    // helpers
+    const $ = (sel, root=document) => root.querySelector(sel);
+    const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+    const isEmpty = v => v === null || v === undefined || String(v).trim() === '';
+
+    // Debounce helper
+    function debounce(fn, wait=300){
+      let t;
+      return (...args) => {
+        clearTimeout(t);
+        return new Promise(resolve => {
+          t = setTimeout(async () => {
+            try{ resolve(await fn(...args)); } catch(e){ resolve(undefined); }
+          }, wait);
+        });
+      };
     }
 
-    registerField(name, {el, validators = []}){
-      this.fields.set(name, {el, validators, lastResult: null, timer: null});
-    }
-
-    _log(...args){ if(this.debug) this.debug.textContent = (this.debug.textContent + '\n' + args.join(' ')).slice(-10000); }
-
-    _initListeners(){
-      // listen inputs inside form (delegation)
-      this.form.addEventListener('input', e => {
-        const el = e.target.closest('input,textarea,select');
-        if(!el) return;
-        const name = el.name || el.id;
-        if(!this.fields.has(name)) return;
-        this._debouncedValidateField(name);
+    // Simula chamada ao servidor para verificar disponibilidade do username
+    function mockCheckUsernameAvailable(username){
+      // Simula latência e possíveis usernames ocupados
+      const taken = ['admin','user','teste','root','fulano'];
+      return new Promise(resolve => {
+        setTimeout(() => resolve(!taken.includes(username.toLowerCase())), 700 + Math.random()*400);
       });
+    }
 
-      // blur validations: validate immediately
-      this.form.addEventListener('blur', e => {
-        const el = e.target.closest('input,textarea,select');
-        if(!el) return;
-        const name = el.name || el.id;
-        if(!this.fields.has(name)) return;
-        this.validateField(name);
-      }, true);
+    // CHECADORES / VALIDATORS
+    // Cada validador retorna: { valid: boolean, message?: string, severity?: 'error'|'warning' }
+    const validators = {
+      required: (value, label) => ({
+        valid: !isEmpty(value),
+        message: label ? `${label} é obrigatório.` : 'Campo obrigatório.'
+      }),
+      minLength: (value, len, label) => ({
+        valid: (isEmpty(value) ? false : String(value).length >= len),
+        message: label ? `${label} deve ter ao menos ${len} caracteres.` : `Deve ter ao menos ${len} caracteres.`
+      }),
+      email: (value) => {
+        if (isEmpty(value)) return { valid: true }; // deixe required cuidar de vazio
+        const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return { valid: re.test(value), message: 'E-mail em formato inválido.'};
+      },
+      phoneBR: (value) => {
+        if (isEmpty(value)) return { valid: true };
+        // simples: aceita dígitos, +, (), espaços, traço
+        const digits = value.replace(/\D/g,'');
+        return { valid: digits.length >= 10 && digits.length <= 13, message: 'Telefone inválido.' };
+      },
+      passwordStrength: (value) => {
+        if (isEmpty(value)) return { valid: true, score: 0 };
+        // score rápido: +1 length>=8, +1 upper, +1 digit, +1 special
+        let score = 0;
+        if (value.length >= 8) score++;
+        if (/[A-Z]/.test(value)) score++;
+        if (/\d/.test(value)) score++;
+        if (/[^A-Za-z0-9]/.test(value)) score++;
+        return { valid: score >= 3, score, message: 'Senha fraca — inclua maiúsculas, números e símbolos.' };
+      },
+      matchField: (value, otherValue, label, otherLabel) => ({
+        valid: value === otherValue,
+        message: otherLabel ? `${otherLabel} não corresponde a ${label}.` : 'Os campos não correspondem.'
+      }),
+      minAge: (value, minYears, label) => {
+        if (isEmpty(value)) return { valid: true };
+        const dob = new Date(value);
+        if (isNaN(dob)) return { valid:false, message:`${label} inválida.`};
+        const now = new Date();
+        let age = now.getFullYear() - dob.getFullYear();
+        const m = now.getMonth() - dob.getMonth();
+        if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age--;
+        return { valid: age >= minYears, message: `É necessário ter ao menos ${minYears} anos.` };
+      },
+      asyncUsernameAvail: async (value) => {
+        if (isEmpty(value) || value.length < 4) return { valid: true };
+        const ok = await mockCheckUsernameAvailable(value);
+        return { valid: ok, message: ok ? undefined : 'Nome de usuário indisponível.' };
+      }
+    };
 
-      // submit
-      this.form.addEventListener('submit', async e => {
-        e.preventDefault();
-        if(this.submitBtn) this.submitBtn.disabled = true;
-        const ok = await this.validateAll();
-        if(ok){
-          this._onValidSubmit();
-        } else {
-          this._onInvalidSubmit();
+    // Map de campos -> regras (ordem importa).
+    const fieldRules = {
+      fullName: [
+        (v)=>validators.required(v,'Nome completo'),
+        (v)=>validators.minLength(v,3,'Nome completo')
+      ],
+      username: [
+        (v)=>validators.required(v,'Nome de usuário'),
+        (v)=>validators.minLength(v,4,'Nome de usuário'),
+        // validador assíncrono: checa disponibilidade
+        async (v)=>await validators.asyncUsernameAvail(v)
+      ],
+      email: [
+        (v)=>validators.email(v),
+        // required se newsletter marcada; regra será aplicada em cross validators
+      ],
+      phone: [
+        (v)=>validators.phoneBR(v)
+      ],
+      password: [
+        (v)=>validators.required(v,'Senha'),
+        (v)=>validators.minLength(v,8,'Senha'),
+        (v)=>validators.passwordStrength(v)
+      ],
+      confirmPassword: [
+        (v, all)=>validators.matchField(v, all.password, 'Confirmação','Senha')
+      ],
+      dob: [
+        (v)=>validators.minAge(v,13,'Data de nascimento') // 13 anos mínimo
+      ]
+    };
+
+    // CROSS-VALIDATORS: regras que checam mais de um campo
+    const crossValidators = [
+      function newsletterRequiresEmail(all){
+        const subscribe = all.subscribe;
+        if (subscribe && isEmpty(all.email)) {
+          return { valid:false, fields:['email'], message: 'E-mail Obrigatório se você optar pela newsletter.' };
         }
-        if(this.submitBtn) this.submitBtn.disabled = false;
+        return { valid:true };
+      },
+      function passwordNotUsername(all){
+        if (!isEmpty(all.password) && !isEmpty(all.username) && all.password.toLowerCase().includes(all.username.toLowerCase())){
+          return { valid:false, fields:['password'], message: 'A senha não pode conter o nome de usuário.' };
+        }
+        return { valid:true };
+      }
+    ];
+
+    // Cache e estado do form
+    const form = $('#signupForm');
+    const submitBtn = $('#submitBtn');
+    const formStatus = $('#formStatus');
+    const errorSummary = $('#errorSummary');
+    const ariaLive = $('#ariaLive');
+    let asyncChecks = new Map(); // para cancelar/ignorar checks antigos
+
+    // Le os valores do form em objeto
+    function readFormData(){
+      const data = {};
+      new FormData(form).forEach((v,k)=> {
+        // checkboxes -> boolean
+        const el = form.elements[k];
+        if (el && el.type === 'checkbox') data[k] = el.checked;
+        else data[k] = v;
       });
+      return data;
     }
 
-    _debouncedValidateField(name){
-      const f = this.fields.get(name);
-      if(!f) return;
-      clearTimeout(f.timer);
-      f.timer = setTimeout(()=> this.validateField(name), this.debounceTime);
+    // Aplica mensagem inline
+    function setFieldMessage(name, { valid, message }){
+      const el = form.elements[name];
+      const msgEl = $(`.inline-error[data-for="${name}"]`, form);
+      if (!el) return;
+      if (!valid){
+        el.classList.add('error');
+        el.classList.remove('success');
+        el.setAttribute('aria-invalid','true');
+        if (msgEl){
+          msgEl.textContent = message || 'Inválido';
+          msgEl.classList.remove('hidden');
+        }
+      } else {
+        el.classList.remove('error');
+        el.classList.add('success');
+        el.removeAttribute('aria-invalid');
+        if (msgEl){
+          msgEl.textContent = '';
+          msgEl.classList.add('hidden');
+        }
+      }
     }
 
-    async validateField(name){
-      const f = this.fields.get(name);
-      if(!f) return true;
-      const el = f.el;
-      const value = (el.value ?? '').trim();
-      this._log('Validando', name, ':', value);
+    // limpa estado visual
+    function clearFieldState(name){
+      const el = form.elements[name];
+      const msgEl = $(`.inline-error[data-for="${name}"]`, form);
+      if (!el) return;
+      el.classList.remove('error','success');
+      el.removeAttribute('aria-invalid');
+      if (msgEl){ msgEl.textContent=''; msgEl.classList.add('hidden'); }
+    }
 
-      for(const v of f.validators){
-        try{
-          const res = v.check(value, this._collectValues());
-          if(res instanceof Promise){
-            this._setFieldPending(el);
-            const ok = await res;
-            this._clearFieldPending(el);
-            if(ok !== true){ this._setFieldError(el, ok || v.message); f.lastResult = {ok:false,msg:ok||v.message}; return false; }
+    // executa validações de um campo (pode conter async validators)
+    async function validateField(name, allValues){
+      const rules = fieldRules[name] || [];
+      clearFieldState(name);
+      for (const rule of rules){
+        try {
+          const res = rule.length >= 2 ? rule(allValues[name], allValues) : rule(allValues[name]);
+          // res pode ser Promise
+          const resolved = res instanceof Promise ? await res : res;
+          // se resolved undefined -> considere válido (útil para rule wrappers)
+          if (resolved && resolved.valid === false){
+            setFieldMessage(name, resolved);
+            return { valid:false, message:resolved.message };
           } else {
-            if(res !== true){ this._setFieldError(el, res || v.message); f.lastResult = {ok:false,msg:res||v.message}; return false; }
+            // sucesso -> continue
           }
-        } catch(err){
-          console.error(err);
-          this._setFieldError(el, 'Erro ao validar');
-          f.lastResult = {ok:false,msg:'Erro ao validar'};
-          return false;
+        } catch (err) {
+          setFieldMessage(name, { valid:false, message: 'Erro na validação.'});
+          return { valid:false, message:'Erro na validação.'};
         }
       }
-
-      this._setFieldOK(el);
-      f.lastResult = {ok:true,msg:''};
-      this._renderSummary();
-      return true;
+      // se todas passaram
+      setFieldMessage(name, { valid:true });
+      return { valid:true };
     }
 
-    async validateAll(){
-      const results = [];
-      for(const name of this.fields.keys()){
-        const r = await this.validateField(name);
-        results.push(r);
-      }
-      this._renderSummary();
-      return results.every(Boolean);
-    }
-
-    _collectValues(){
-      const out = {};
-      for(const [name,f] of this.fields.entries()){
-        out[name] = (f.el.value ?? '').trim();
-      }
-      return out;
-    }
-
-    _setFieldError(el, message){
-      el.classList.add('error');
-      const msg = this._getMsgEl(el);
-      msg.textContent = message;
-      msg.classList.remove('ok-text'); msg.classList.add('error-text');
-      this._renderSummary();
-    }
-    _setFieldOK(el){
-      el.classList.remove('error');
-      const msg = this._getMsgEl(el);
-      msg.textContent = '';
-      msg.classList.remove('error-text'); msg.classList.add('ok-text');
-      // optionally show small confirmation
-      //msg.textContent = 'OK';
-      this._renderSummary();
-    }
-    _setFieldPending(el){
-      const msg = this._getMsgEl(el);
-      msg.textContent = 'Verificando...';
-      msg.classList.remove('error-text');
-    }
-    _clearFieldPending(el){
-      const msg = this._getMsgEl(el);
-      if(msg.textContent === 'Verificando...') msg.textContent = '';
-    }
-
-    _getMsgEl(el){
-      // procura .msg[data-for=name]
-      const name = el.name || el.id;
-      return this.form.querySelector(`.msg[data-for="${name}"]`) || (()=>{ const tmp=document.createElement('div'); el.after(tmp); return tmp; })();
-    }
-
-    _renderSummary(){
-      if(!this.summaryEl) return;
+    // Função para validar todo o formulário (inclui cross validators). Retorna objeto { valid, errors: [...] }
+    async function validateForm(allValues){
       const errors = [];
-      for(const [name,f] of this.fields.entries()){
-        if(f.lastResult && f.lastResult.ok===false){
-          const label = this._getLabelText(f.el) || name;
-          errors.push({name,label,msg:f.lastResult.msg});
+      // 1) valida campos individuais (em paralelo quando possível)
+      const fieldNames = Object.keys(fieldRules);
+      // executa validators de cada campo (pode haver async)
+      await Promise.all(fieldNames.map(async name => {
+        const result = await validateField(name, allValues);
+        if (!result.valid){
+          errors.push({ field:name, message: result.message || 'Inválido' });
+        }
+      }));
+
+      // 2) validações cruzadas
+      for (const cv of crossValidators){
+        const res = await cv(allValues);
+        if (res && res.valid === false){
+          // se o cross validator forneceu campos afetados -> marca cada um
+          if (Array.isArray(res.fields)){
+            for (const f of res.fields){
+              setFieldMessage(f, { valid:false, message: res.message });
+            }
+          }
+          errors.push({ field: res.fields ? res.fields.join(',') : 'form', message: res.message || 'Erro de consistência' });
         }
       }
-      if(errors.length===0){
-        this.summaryEl.className = 'summary ok';
-        this.summaryEl.textContent = 'Todos os campos parecem corretos.';
+
+      return { valid: errors.length === 0, errors };
+    }
+
+    // mostra resumo de erros e foca no primeiro
+    function showErrorSummary(errors){
+      if (!errors || errors.length === 0){
+        errorSummary.classList.add('hidden');
+        errorSummary.textContent = '';
+        errorSummary.removeAttribute('tabindex');
         return;
       }
-      this.summaryEl.className = 'summary error';
-      this.summaryEl.innerHTML = `<strong>${errors.length} problema(s) encontrado(s):</strong><ul style="margin:6px 0;padding-left:18px">${errors.map(e=>`<li><strong>${escapeHtml(e.label)}</strong>: ${escapeHtml(e.msg)}</li>`).join('')}</ul>`;
+      const html = errors.slice(0,10).map((e,i)=> `${i+1}. ${e.message} ${e.field ? `(${e.field})` : ''}`).join('\n');
+      errorSummary.textContent = html;
+      errorSummary.classList.remove('hidden');
+      errorSummary.setAttribute('tabindex','-1');
+      errorSummary.focus(); // leva foco para acessibilidade
     }
 
-    _getLabelText(el){
-      const id = el.id;
-      const lab = this.form.querySelector(`label[for="${id}"]`);
-      return lab ? lab.textContent.trim() : null;
-    }
+    // Atalho: atualiza indicadores de força de senha e status de username durante digitação.
+    const pwdEl = $('#password');
+    const pwdStrengthEl = $('#pwdStrength');
+    const usernameEl = $('#username');
+    const usernameStatus = $('#usernameStatus');
 
-    _onValidSubmit(){
-      // substitua isso por envio real
-      this._log('Formulário válido — enviando...');
-      const status = this.form.querySelector('#formStatus');
-      if(status) status.textContent = 'Pronto para enviar! (simulação)';
-      alert('Formulário válido — (aqui você faria o envio).');
-    }
-    _onInvalidSubmit(){
-      this._log('Formulário inválido — revisão necessária');
-      const status = this.form.querySelector('#formStatus');
-      if(status) status.textContent = 'Corrija os campos inválidos antes de enviar.';
-      // foca no primeiro erro
-      for(const [name,f] of this.fields.entries()){
-        if(f.lastResult && f.lastResult.ok===false){ f.el.focus(); break; }
+    // Força de senha em tempo real (sem ser intrusiva)
+    pwdEl.addEventListener('input', () => {
+      const v = pwdEl.value;
+      const { score } = validators.passwordStrength(v);
+      const labels = ['Muito fraca','Fraca','OK','Forte','Muito forte'];
+      pwdStrengthEl.textContent = v ? `${labels[Math.min(score,4)]} (${score}/4)` : '';
+      // aplica feedback visual leve
+      if (v.length === 0){ pwdEl.classList.remove('success','error'); }
+      else if (score >= 3){ pwdEl.classList.add('success'); pwdEl.classList.remove('error'); }
+      else { pwdEl.classList.add('error'); pwdEl.classList.remove('success'); }
+    });
+
+    // Debounced username availability check
+    const debouncedUsernameCheck = debounce(async (value, token) => {
+      usernameStatus.textContent = 'checando...';
+      const res = await validators.asyncUsernameAvail(value);
+      // token é o valor quando a requisição foi iniciada; ignore resultado se mudou
+      if (token !== usernameEl.value) return;
+      if (res.valid){
+        usernameStatus.textContent = 'Disponível ✓';
+      } else {
+        usernameStatus.textContent = 'Indisponível ✕';
       }
-    }
-  }
+    }, 400);
 
-  // ===================== helpers e validadores =====================
-  const escapeHtml = s => (s+'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
-
-  const Validators = {
-    required: { message: 'Campo obrigatório', check: (v)=> v ? true : false },
-    minLength: len => ({ message:`Mínimo ${len} caracteres`, check: v=> v.length >= len ? true : false }),
-    email: { message: 'Email inválido', check: v => /^[\w-.+]+@[\w-]+\.[a-z]{2,}$/i.test(v) ? true : false },
-    phoneBR: { message: 'Telefone inválido', check: v => /^?\d{2,3}?\s?\d{4,5}-?\d{4}$/.test(v) ? true : false },
-    maxLength: len => ({ message:`Máximo ${len} caracteres`, check: v=> v.length <= len ? true : false }),
-
-    // CPF: algoritmo de validação (simplificado, mas funcional)
-    cpf: { message: 'CPF inválido', check: v => {
-      const clean = (v||'').replace(/\D/g,'');
-      if(!clean || clean.length !== 11) return false;
-      if(/^(\d)\1+$/.test(clean)) return false; // todos iguais
-      const calc = (t)=>{
-        let sum=0; for(let i=0;i<t;i++) sum += parseInt(clean[i]) * (t+1-i);
-        const rev = 11 - (sum % 11); return rev >= 10 ? 0 : rev;
+    usernameEl.addEventListener('input', (e) => {
+      const v = usernameEl.value.trim();
+      // limpa mensagem inline enquanto o usuário digita
+      clearFieldState('username');
+      if (v.length >= 4){
+        debouncedUsernameCheck(v, v);
+      } else {
+        usernameStatus.textContent = '';
       }
-      return calc(9) === parseInt(clean[9]) && calc(10) === parseInt(clean[10]);
-    }},
-
-    // senha forte
-    strongPassword: { message: 'Senha deve ter 8+ chars, ao menos 1 letra e 1 número', check: v => /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(v) ? true : false },
-
-    // validação cruzada: confirm password
-    matchesField: fieldName => ({ message: 'Não confere', check: (v, all) => v === (all[fieldName]||'') }),
-
-    // exemplo de validação assíncrona (checar se email já existe) - aqui simulada com timeout
-    asyncUniqueEmail: { message: 'Email já cadastrado', check: v => new Promise(resolve => {
-      // simula chamada ao servidor
-      setTimeout(()=>{
-        const taken = ['teste@exemplo.com','admin@dominio.com'];
-        resolve(taken.includes(v.toLowerCase()) ? 'Este email já está em uso' : true);
-      }, 700);
-    })}
-  };
-
-  // mascara simples para CPF e telefone (aplicada no evento input)
-  function applyMasks(){
-    const cpf = document.getElementById('cpf');
-    cpf.addEventListener('input', e => {
-      let v = cpf.value.replace(/\D/g,'').slice(0,11);
-      v = v.replace(/(\d{3})(\d)/,'$1.$2');
-      v = v.replace(/(\d{3})(\d)/,'$1.$2');
-      v = v.replace(/(\d{3})(\d{1,2})$/,'$1-$2');
-      cpf.value = v;
     });
 
-    const phone = document.getElementById('phone');
-    phone.addEventListener('input', e => {
-      let v = phone.value.replace(/\D/g,'').slice(0,11);
-      if(v.length > 10) v = v.replace(/(\d{2})(\d{5})(\d{4})/,'($1) $2-$3');
-      else v = v.replace(/(\d{2})(\d{4})(\d{0,4})/,'($1) $2-$3');
-      phone.value = v;
+    // Evento: validação on blur (campo por campo)
+    form.addEventListener('blur', async (e) => {
+      const name = e.target && e.target.name;
+      if (!name) return;
+      const all = readFormData();
+      await validateField(name, all);
+    }, true);
+
+    // Validação em tempo real para campos importantes (change/input)
+    ['input','change'].forEach(evt => {
+      form.addEventListener(evt, async (e) => {
+        const target = e.target;
+        if (!target || !target.name) return;
+        // regras: verifique imediatamente apenas regras rápidas; deixe regras pesadas para blur/submit
+        const quickFields = ['email','fullName','phone'];
+        if (quickFields.includes(target.name)){
+          const all = readFormData();
+          await validateField(target.name, all);
+        }
+      });
     });
-  }
 
-  // inicialização
-  (function init(){
-    const form = document.getElementById('userForm');
-    const validator = new FormValidator(form, {
-      debounceTime: 350,
-      summaryEl: document.getElementById('validationSummary'),
-      debugEl: document.getElementById('debug'),
-      submitBtn: document.getElementById('submitBtn')
+    // Submit handler
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      submitBtn.disabled = true;
+      formStatus.textContent = 'Validando...';
+      const all = readFormData();
+      const result = await validateForm(all);
+      if (!result.valid){
+        showErrorSummary(result.errors);
+        ariaLive.textContent = 'Foram encontrados erros no formulário.';
+        // foca primeiro campo com erro
+        const firstField = result.errors[0] && result.errors[0].field;
+        if (firstField){
+          const el = form.elements[firstField.split(',')[0]];
+          if (el) el.focus();
+        }
+        formStatus.textContent = 'Corrija os erros e tente novamente.';
+        submitBtn.disabled = false;
+        return;
+      }
+
+      // Se passou em todas as validações:
+      showErrorSummary([]);
+      ariaLive.textContent = 'Formulário válido. Enviando...';
+      formStatus.textContent = 'Enviando...';
+
+      // Simula envio async
+      try {
+        await new Promise(r=>setTimeout(r,800));
+        formStatus.textContent = 'Conta criada com sucesso! ✓';
+        ariaLive.textContent = 'Cadastro realizado com sucesso.';
+        // aqui você faria fetch/axios para backend
+        form.reset();
+        // limpa estados visuais
+        Object.keys(fieldRules).forEach(clearFieldState);
+        usernameStatus.textContent='';
+        pwdStrengthEl.textContent='';
+      } catch(err){
+        formStatus.textContent = 'Erro ao enviar. Tente mais tarde.';
+      } finally {
+        submitBtn.disabled = false;
+      }
     });
 
-    // registra campos com validadores
-    validator.registerField('fullName', { el: document.getElementById('fullName'), validators: [Validators.required, Validators.minLength(3)] });
-    validator.registerField('birthdate', { el: document.getElementById('birthdate'), validators: [Validators.required, { message:'Você deve ser maior de 13 anos', check: v => {
-      if(!v) return false; const d=new Date(v); const ageDiff = (Date.now() - d.getTime())/(1000*3600*24*365.25); return ageDiff >= 13; } }] });
+    // Inicialização: marca campos com aria-describedby para mensagens (acessibilidade)
+    document.addEventListener('DOMContentLoaded', () => {
+      // link inline-error spans com inputs (se existirem)
+      $$('input,select,textarea', form).forEach(input => {
+        const msgEl = $(`.inline-error[data-for="${input.name}"]`, form);
+        if (msgEl){
+          const id = `err-${input.name}`;
+          msgEl.id = id;
+          input.setAttribute('aria-describedby', id);
+        }
+      });
+    });
 
-    validator.registerField('email', { el: document.getElementById('email'), validators: [Validators.required, Validators.email, Validators.asyncUniqueEmail] });
-    validator.registerField('phone', { el: document.getElementById('phone'), validators: [Validators.phoneBR] });
-    validator.registerField('cpf', { el: document.getElementById('cpf'), validators: [Validators.required, Validators.cpf] });
-    validator.registerField('role', { el: document.getElementById('role'), validators: [Validators.required] });
-    validator.registerField('password', { el: document.getElementById('password'), validators: [Validators.required, Validators.strongPassword] });
-    validator.registerField('confirm', { el: document.getElementById('confirm'), validators: [Validators.required, Validators.matchesField('password')] });
-    validator.registerField('bio', { el: document.getElementById('bio'), validators: [Validators.maxLength(500)] });
+    // Exponha API mínima para uso externo (opcional)
+    window.FormValidationAPI = {
+      validateField: async (name) => validateField(name, readFormData()),
+      validateForm: async () => validateForm(readFormData())
+    };
 
-    // máscara
-    applyMasks();
-
-    // validação inicial leve quando a página carrega (por exemplo para campos com valor preenchido)
-    setTimeout(()=> validator.validateAll(), 200);
   })();
-
-  </script></body>
+  </script>
+</body>
 </html>
